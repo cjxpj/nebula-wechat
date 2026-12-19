@@ -1,0 +1,1023 @@
+<link rel="stylesheet" href="./style.css">
+<div class="orb a"></div>
+<div class="orb b"></div>
+<div class="shell">
+  <div class="head">
+    <div class="tabs">
+      <button class="tab active" type="button" data-tab="bots">机器人</button>
+      <button class="tab" type="button" data-tab="dics">词库</button>
+      <button class="tab" type="button" data-tab="contacts">联系人</button>
+    </div>
+    <div class="tools">
+      <div id="botSelect" class="bot-select" style="display:none" title="选择机器人">
+        <button id="botSelectBtn" class="bot-select-btn" type="button">
+          <span id="botSelectAvatar" class="bot-select-avatar"></span>
+          <span id="botSelectName" class="bot-select-name"></span>
+          <span class="bot-select-arrow">▼</span>
+        </button>
+        <div id="botSelectMenu" class="bot-select-menu"></div>
+      </div>
+      <button id="refresh" class="nb-btn" type="button">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+        刷新
+      </button>
+      <button id="add" class="nb-btn nb-btn-primary" type="button">添加</button>
+    </div>
+  </div>
+  <div id="list" class="list"></div>
+  <div id="dicView" class="dic-wrap" style="display:none"></div>
+  <div id="contactView" class="dic-wrap" style="display:none"></div>
+</div>
+<div id="mask" class="mask">
+  <div class="nb-dialog">
+    <h3 id="dlgTitle">编辑配置</h3>
+    <div id="modeTabs" class="dlg-tabs">
+      <button class="dtab active" type="button" data-mode="manual">手动填写</button>
+      <button class="dtab" type="button" data-mode="qr">扫码一键添加</button>
+    </div>
+    <div id="manualPane">
+      <div class="sec-title">基础信息</div>
+      <div class="grid">
+        <div class="nb-field full"><label>备注名</label><input id="f_remark" type="text" placeholder="可选，留空时显示扫码用户 / 机器人 ID"></div>
+      </div>
+      <div class="sec-title">连接配置</div>
+      <div class="grid">
+        <div class="nb-field"><label>令牌（bot_token）</label><input id="f_token" type="password" placeholder="扫码自动填入，也可手动粘贴" autocomplete="off"></div>
+        <div class="nb-field"><label>机器人 ID（ilink_bot_id）</label><input id="f_bot_id" type="text" placeholder="扫码自动填入"></div>
+        <div class="nb-field"><label>扫码用户 ID（ilink_user_id）</label><input id="f_user_id" type="text" placeholder="可选"></div>
+        <div class="nb-field"><label>接口地址</label><input id="f_base_url" type="text" placeholder="https://ilinkai.weixin.qq.com"></div>
+        <div class="nb-field"><label>词库</label><input id="f_dic" type="text" placeholder="例如 private/bot/wechat"></div>
+      </div>
+      <div class="sec-title">功能开关</div>
+      <div class="switches">
+        <div class="nb-field"><label>调试打印</label><div class="ctrl"><label class="nb-switch"><input id="f_debug" type="checkbox"><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label></div></div>
+      </div>
+    </div>
+    <div id="qrPane" class="qr-pane" style="display:none">
+      <div class="qr-box">
+        <canvas id="qrCanvas"></canvas>
+        <div id="qrPlaceholder" class="qr-empty">正在获取二维码…</div>
+      </div>
+      <div id="qrStatus" class="qr-status">使用手机微信扫码并确认，确认后自动添加机器人</div>
+      <div id="qrVerifyRow" class="qr-actions" style="display:none">
+        <input id="qrVerifyCode" type="text" class="nb-input" placeholder="输入手机微信显示的数字">
+        <button id="qrVerify" class="nb-btn nb-btn-small nb-btn-primary" type="button">提交验证码</button>
+      </div>
+      <div class="qr-actions">
+        <button id="qrRefresh" class="nb-btn nb-btn-small" type="button">重新获取二维码</button>
+      </div>
+    </div>
+    <div class="nb-dialog-foot">
+      <button id="cancel" class="nb-btn" type="button">取消</button>
+      <button id="confirm" class="nb-btn nb-btn-primary" type="button">确定</button>
+    </div>
+  </div>
+</div>
+<div id="dicMenu" class="ctx-menu" style="display:none">
+  <button class="ctx-item" type="button" data-act="dic-edit">编辑</button>
+  <button class="ctx-item danger" type="button" data-act="dic-del">删除</button>
+</div>
+<div id="toast" class="nb-toast"></div>
+<script>
+(async function () {
+  const nebula = await window.__nebulaReady
+  const api = nebula.apiPost
+  const $ = (id) => document.getElementById(id)
+  let toastTimer
+  function toast(msg, isErr) {
+    const el = $('toast')
+    el.textContent = msg
+    el.className = 'nb-toast' + (isErr ? ' err' : '')
+    el.style.display = 'block'
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => { el.style.display = 'none' }, 2500)
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  }
+  function titleOf(inst) {
+    return inst.remark || inst.nickname || inst.bot_id || ('实例 ' + inst.section)
+  }
+  function avatarMarkup(name, avatar) {
+    return avatar ? `<img src="${esc(avatar)}" alt="">` : esc((name || '?').slice(0, 1))
+  }
+  function connText(inst) {
+    if (!inst.open) return '未启用'
+    return inst.connected ? '已连接' : '未连接'
+  }
+  function connClass(inst) {
+    if (!inst.open) return ''
+    return inst.connected ? 'on' : 'warn'
+  }
+  let instances = []
+  let loadFailed = false
+  const saving = {}
+  let dialogMode = 'edit'
+  let editingSection = ''
+  let dialogOpen = false
+  let activeTab = 'bots'
+  let selectedSection = ''
+  let dicGroups = []
+  let dicLoading = false
+  let dicLoaded = false
+  let dicLoadFailed = false
+  let contactSections = []
+  let contactLoading = false
+  let contactLoaded = false
+  let contactLoadFailed = false
+  function normalize(raw) {
+    return {
+      section: raw.section || '',
+      open: Boolean(raw.open),
+      dic: raw.dic || '',
+      remark: raw.remark || '',
+      token: raw.token || '',
+      bot_id: raw.bot_id || '',
+      user_id: raw.user_id || '',
+      base_url: raw.base_url || 'https://ilinkai.weixin.qq.com',
+      debug: Boolean(raw.debug),
+      connected: Boolean(raw.connected),
+      online: Boolean(raw.online),
+      nickname: raw.nickname || '',
+      avatar: raw.avatar || '',
+      last_error: raw.last_error || '',
+      last_event_ms: Number(raw.last_event_ms) || 0,
+      events: Number(raw.events) || 0,
+    }
+  }
+  function syncBotSelect() {
+    const sel = $('botSelect')
+    if (!instances.some((x) => x.section === selectedSection)) {
+      selectedSection = instances.length ? instances[0].section : ''
+    }
+    const show = activeTab !== 'bots' && instances.length > 0
+    sel.style.display = show ? '' : 'none'
+    sel.classList.remove('open')
+    const cur = instances.find((x) => x.section === selectedSection)
+    const curName = cur ? titleOf(cur) : ''
+    $('botSelectAvatar').innerHTML = avatarMarkup(curName, cur && cur.avatar)
+    $('botSelectName').textContent = curName
+    $('botSelectMenu').innerHTML = instances.map((inst) => {
+      const name = titleOf(inst)
+      return `<div class="bot-option${inst.section === selectedSection ? ' active' : ''}" data-section="${esc(inst.section)}"><span class="bot-select-avatar">${avatarMarkup(name, inst.avatar)}</span><span class="bot-select-name">${esc(name)}</span></div>`
+    }).join('')
+  }
+  function emptyHtml(text) {
+    return `<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>${esc(text)}</span></div>`
+  }
+  function render() {
+    syncBotSelect()
+    const list = $('list')
+    if (loadFailed) {
+      list.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>配置加载失败，请检查后端服务是否正常运行</span></div>'
+      return
+    }
+    if (!instances.length) {
+      list.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="3.5"/><path d="M12 7V4.5M8.5 12.5h.01M15.5 12.5h.01M9.5 15.8h5"/></svg><span>还没有机器人呢~ 快去点击右上角「添加」吧！</span></div>'
+      return
+    }
+    list.innerHTML = instances.map((inst, idx) => {
+      const name = inst.nickname || titleOf(inst)
+      const avatar = inst.avatar
+        ? `<img src="${esc(inst.avatar)}" alt="">`
+        : esc((name || '?').slice(0, 1))
+      const subText = inst.nickname ? (inst.remark || inst.bot_id || inst.section) : (inst.bot_id || ('账号 ' + inst.section))
+      const err = inst.open && inst.last_error ? `<div class="inst-sub">${esc(inst.last_error)}</div>` : ''
+      const delay = Math.min(idx, 10) * 45 + 60
+      return `<div class="inst ${inst.open ? '' : 'off'}" data-idx="${idx}" style="animation-delay:${delay}ms">
+        <div class="inst-head">
+          <div class="avatar">${avatar}</div>
+          <div class="inst-main">
+            <div class="inst-name" title="${esc(name)}">${esc(name)}</div>
+            <div class="inst-sub">${esc(subText)}</div>
+            ${err}
+          </div>
+          <span class="status ${connClass(inst)}"><span class="dot"></span>${connText(inst)}</span>
+        </div>
+        <div class="ops">
+          <button class="nb-btn nb-btn-small" data-act="edit">编辑配置</button>
+          <button class="nb-btn nb-btn-small" data-act="sandbox">机器人测试</button>
+          <button class="nb-btn nb-btn-small nb-btn-danger" data-act="del">删除</button>
+          <label class="nb-switch"><input type="checkbox" data-act="open" ${inst.open ? 'checked' : ''}><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label>
+        </div>
+      </div>`
+    }).join('')
+  }
+  function isLibNotReadyError(e) {
+    return String(e?.message || e).includes('未知的接口类型')
+  }
+  async function loadConfig() {
+    $('refresh').classList.add('loading')
+    try {
+      const data = await api({ type: 'wechat_list' })
+      instances = (data.instances || []).map(normalize)
+      loadFailed = false
+      render()
+    } catch (e) {
+      loadFailed = true
+      render()
+      toast('获取微信机器人配置失败：' + (e?.message || e), true)
+    } finally {
+      $('refresh').classList.remove('loading')
+    }
+  }
+  async function refreshStatus() {
+    if (loadFailed || dialogOpen || activeTab !== 'bots') return
+    try {
+      const data = await api({ type: 'wechat_list' })
+      const bySection = {}
+      ;(data.instances || []).forEach((item) => { bySection[item.section] = item })
+      let changed = false
+      instances.forEach((inst) => {
+        const raw = bySection[inst.section]
+        if (!raw) return
+        const next = normalize(raw)
+        if (inst.connected !== next.connected || inst.nickname !== next.nickname || inst.avatar !== next.avatar || inst.last_error !== next.last_error) changed = true
+        inst.connected = next.connected
+        inst.online = next.online
+        inst.nickname = next.nickname
+        inst.avatar = next.avatar
+        inst.last_error = next.last_error
+        inst.events = next.events
+      })
+      if (changed) render()
+    } catch (e) {}
+  }
+  async function saveInstance(inst, silent) {
+    if (loadFailed) return false
+    if (inst.open && !inst.token) { toast('令牌不能为空', true); return false }
+    const remark = (inst.remark || '').trim()
+    inst.remark = remark
+    if (remark && instances.some((i) => i !== inst && (i.remark || '').trim() === remark)) {
+      toast(`备注名 "${remark}" 已被使用`, true)
+      return false
+    }
+    saving[inst.section] = true
+    try {
+      await api({
+        type: 'wechat_save',
+        data: {
+          section: inst.section,
+          config: {
+            open: inst.open, dic: inst.dic, token: inst.token, bot_id: inst.bot_id,
+            user_id: inst.user_id, base_url: inst.base_url, remark: inst.remark, debug: inst.debug,
+          },
+        },
+      })
+      if (!silent) toast(`${titleOf(inst)} 已保存`)
+      return true
+    } catch (e) {
+      if (!silent) toast('保存失败：' + (e?.message || e), true)
+      return false
+    } finally {
+      saving[inst.section] = false
+    }
+  }
+  async function onOpenChange(inst, checked) {
+    inst.open = checked
+    const ok = await saveInstance(inst, true)
+    if (!ok) {
+      inst.open = !checked
+      render()
+      return
+    }
+    if (!checked) inst.connected = false
+    render()
+    toast(`${titleOf(inst)} 已${checked ? '启用' : '关闭'}`)
+  }
+  let qrSeq = 0
+  let qrTimer = null
+  let qrToken = ''
+  let qrVerifyCode = ''
+  function resetQrView() {
+    const canvas = $('qrCanvas')
+    canvas.style.display = 'none'
+    canvas.width = 1
+    canvas.height = 1
+    $('qrPlaceholder').style.display = ''
+    $('qrPlaceholder').textContent = '正在获取二维码…'
+    $('qrStatus').textContent = '使用手机微信扫码并确认，确认后自动添加机器人'
+    $('qrStatus').className = 'qr-status'
+    $('qrRefresh').textContent = '重新获取二维码'
+    $('qrRefresh').disabled = false
+    $('qrVerifyRow').style.display = 'none'
+    $('qrVerifyCode').value = ''
+    qrToken = ''
+    qrVerifyCode = ''
+  }
+  function stopQr(reset) {
+    qrSeq++
+    clearTimeout(qrTimer)
+    qrTimer = null
+    if (reset) resetQrView()
+  }
+  function qrFailed(msg) {
+    const canvas = $('qrCanvas')
+    canvas.style.display = 'none'
+    canvas.width = 1
+    canvas.height = 1
+    $('qrPlaceholder').style.display = ''
+    $('qrPlaceholder').textContent = '扫码暂不可用'
+    $('qrStatus').textContent = msg
+    $('qrStatus').className = 'qr-status err'
+    $('qrRefresh').textContent = '重新获取二维码'
+    $('qrRefresh').disabled = false
+  }
+  function drawQr(matrix) {
+    const rows = Array.isArray(matrix?.['模块']) ? matrix['模块'] : (Array.isArray(matrix?.modules) ? matrix.modules : [])
+    const size = Number(matrix?.['大小'] ?? matrix?.size) || rows.length
+    if (!size || !rows.length) throw new Error('二维码矩阵无效')
+    const quiet = 4
+    const n = size + quiet * 2
+    const canvas = $('qrCanvas')
+    canvas.width = n
+    canvas.height = n
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, n, n)
+    ctx.fillStyle = '#07b35b'
+    for (let y = 0; y < rows.length; y++) {
+      const row = String(rows[y] || '')
+      for (let x = 0; x < row.length && x < size; x++) {
+        if (row[x] === '1') ctx.fillRect(x + quiet, y + quiet, 1, 1)
+      }
+    }
+  }
+  async function startQr() {
+    stopQr(false)
+    const seq = qrSeq
+    const canvas = $('qrCanvas')
+    canvas.style.display = 'none'
+    canvas.width = 1
+    canvas.height = 1
+    $('qrPlaceholder').style.display = ''
+    $('qrPlaceholder').textContent = '正在获取二维码…'
+    $('qrStatus').textContent = ''
+    $('qrStatus').className = 'qr-status'
+    $('qrRefresh').textContent = '获取中…'
+    $('qrRefresh').disabled = true
+    $('qrVerifyRow').style.display = 'none'
+    try {
+      const data = await api({ type: 'wechat_qr_create' })
+      if (seq !== qrSeq || !dialogOpen) return
+      const qrcode = data?.qrcode
+      if (!qrcode || !data?.matrix) throw new Error('二维码数据不完整')
+      qrToken = String(qrcode)
+      qrVerifyCode = ''
+      drawQr(data.matrix)
+      canvas.style.display = 'block'
+      $('qrPlaceholder').style.display = 'none'
+      $('qrStatus').textContent = '请使用手机微信扫描二维码，并在手机上确认'
+      $('qrStatus').className = 'qr-status'
+      $('qrRefresh').textContent = '重新获取二维码'
+      $('qrRefresh').disabled = false
+      const interval = Math.max(500, Number(data.interval) || 1000)
+      scheduleQrPoll(seq, interval)
+    } catch (e) {
+      if (seq !== qrSeq) return
+      $('qrPlaceholder').textContent = '获取二维码失败'
+      $('qrStatus').textContent = e?.message || String(e)
+      $('qrStatus').className = 'qr-status err'
+      $('qrRefresh').textContent = '重试'
+      $('qrRefresh').disabled = false
+      toast('获取二维码失败：' + (e?.message || e), true)
+    }
+  }
+  function scheduleQrPoll(seq, interval) {
+    clearTimeout(qrTimer)
+    qrTimer = setTimeout(async () => {
+      if (seq !== qrSeq || !dialogOpen) return
+      if (!qrToken) return
+      try {
+        const data = await api({
+          type: 'wechat_qr_poll',
+          data: { qrcode: qrToken, verify_code: qrVerifyCode },
+        }, { noRetry: true, timeout: 30000 })
+        if (seq !== qrSeq || !dialogOpen) return
+        const state = data?.state || 'pending'
+        if (state === 'confirmed') {
+          stopQr(false)
+          const token = String(data.token || '')
+          const botId = String(data.bot_id || '')
+          if (!token || !botId) {
+            qrFailed('扫码成功但未返回完整凭证，请重试')
+            return
+          }
+          $('f_token').value = token
+          $('f_bot_id').value = botId
+          $('f_user_id').value = String(data.user_id || '')
+          $('f_base_url').value = String(data.base_url || 'https://ilinkai.weixin.qq.com')
+          $('qrCanvas').style.display = 'none'
+          $('qrPlaceholder').style.display = ''
+          $('qrPlaceholder').textContent = '扫描成功'
+          $('qrStatus').textContent = '绑定成功，正在添加机器人…'
+          $('qrStatus').className = 'qr-status ok'
+          $('qrRefresh').disabled = true
+          await addScannedInstance()
+        } else if (state === 'scaned') {
+          $('qrStatus').textContent = data?.message || '已扫码，请在手机上确认'
+          $('qrStatus').className = 'qr-status ok'
+          scheduleQrPoll(seq, interval)
+        } else if (state === 'need_verifycode') {
+          $('qrStatus').textContent = data?.message || '请输入手机微信上显示的数字'
+          $('qrStatus').className = 'qr-status'
+          $('qrVerifyRow').style.display = 'flex'
+          $('qrVerifyCode').focus()
+        } else if (state === 'expired') {
+          stopQr(false)
+          qrFailed('二维码已过期，请点击「重新获取二维码」')
+        } else if (state === 'blocked') {
+          stopQr(false)
+          qrFailed(data?.message || '多次输入错误，请重新获取二维码')
+        } else if (state === 'already_connected') {
+          stopQr(false)
+          qrFailed(data?.message || '该微信已绑定过机器人，请重新获取二维码')
+        } else {
+          if (data?.message) $('qrStatus').textContent = data.message
+          scheduleQrPoll(seq, interval)
+        }
+      } catch (e) {
+        if (seq !== qrSeq || !dialogOpen) return
+        $('qrStatus').textContent = '查询扫码结果失败：' + (e?.message || e)
+        $('qrStatus').className = 'qr-status err'
+        scheduleQrPoll(seq, interval)
+      }
+    }, interval)
+  }
+  function readDialog() {
+    return {
+      remark: $('f_remark').value.trim(),
+      token: $('f_token').value.trim(),
+      bot_id: $('f_bot_id').value.trim(),
+      user_id: $('f_user_id').value.trim(),
+      base_url: $('f_base_url').value.trim(),
+      dic: $('f_dic').value.trim(),
+      debug: $('f_debug').checked,
+    }
+  }
+  async function createInstance(f, okMsg, open = false) {
+    const data = await api({ type: 'wechat_add' })
+    const section = data.section
+    if (!section) throw new Error('创建账号节失败')
+    const config = {
+      open, dic: f.dic || 'private/bot/wechat', token: f.token || '', bot_id: f.bot_id || '',
+      user_id: f.user_id || '', base_url: f.base_url || 'https://ilinkai.weixin.qq.com',
+      remark: f.remark || '', debug: Boolean(f.debug),
+    }
+    await api({ type: 'wechat_save', data: { section, config } })
+    instances.push(normalize({ section, ...config, connected: false, online: false }))
+    render()
+    toast(okMsg || '新实例已添加')
+  }
+  async function addScannedInstance() {
+    const f = readDialog()
+    if (f.remark && instances.some((i) => (i.remark || '').trim() === f.remark)) {
+      qrFailed(`备注名 "${f.remark}" 已被使用`)
+      return
+    }
+    try {
+      await createInstance(f, '已扫码添加并自动启用', true)
+      closeDialog()
+    } catch (e) {
+      stopQr(false)
+      qrFailed('添加实例失败：' + (e?.message || e))
+      toast('添加实例失败：' + (e?.message || e), true)
+    }
+  }
+  async function confirmDialog() {
+    const f = readDialog()
+    if (f.remark && instances.some((i) => (dialogMode === 'add' || i.section !== editingSection) && (i.remark || '').trim() === f.remark)) {
+      toast(`备注名 "${f.remark}" 已被使用`, true)
+      return
+    }
+    const btn = $('confirm')
+    btn.disabled = true
+    try {
+      if (dialogMode === 'add') {
+        await createInstance(f, '新实例已添加')
+      } else {
+        const inst = instances.find((x) => x.section === editingSection)
+        if (!inst) { closeDialog(); return }
+        Object.assign(inst, f)
+        const ok = await saveInstance(inst, false)
+        if (!ok) return
+        if (!inst.open) inst.connected = false
+        render()
+      }
+      closeDialog()
+    } catch (e) {
+      toast((dialogMode === 'add' ? '添加实例失败：' : '保存失败：') + (e?.message || e), true)
+    } finally {
+      btn.disabled = false
+    }
+  }
+  function setDialogPane(mode) {
+    document.querySelectorAll('.dtab').forEach((t) => t.classList.toggle('active', t.dataset.mode === mode))
+    $('manualPane').style.display = mode === 'manual' ? '' : 'none'
+    $('qrPane').style.display = mode === 'qr' ? '' : 'none'
+    $('confirm').style.display = mode === 'manual' ? '' : 'none'
+    if (mode === 'qr') startQr()
+    else stopQr(true)
+  }
+  function openDialog(mode, inst) {
+    dialogMode = mode
+    dialogOpen = true
+    editingSection = inst ? inst.section : ''
+    stopQr(true)
+    $('dlgTitle').textContent = mode === 'add' ? '添加' : `编辑配置 - ${inst ? titleOf(inst) : ''}`
+    const f = inst || { dic: 'private/bot/wechat', base_url: 'https://ilinkai.weixin.qq.com', token: '', bot_id: '', user_id: '', remark: '', debug: false }
+    $('f_remark').value = f.remark || ''
+    $('f_token').value = f.token || ''
+    $('f_bot_id').value = f.bot_id || ''
+    $('f_user_id').value = f.user_id || ''
+    $('f_base_url').value = f.base_url || 'https://ilinkai.weixin.qq.com'
+    $('f_dic').value = f.dic || ''
+    $('f_debug').checked = Boolean(f.debug)
+    const isAdd = mode === 'add'
+    $('modeTabs').classList.toggle('show', isAdd)
+    document.querySelectorAll('.dtab').forEach((t) => t.classList.toggle('active', t.dataset.mode === 'manual'))
+    $('manualPane').style.display = ''
+    $('qrPane').style.display = 'none'
+    $('confirm').style.display = ''
+    $('mask').classList.add('show')
+  }
+  function closeDialog() {
+    dialogOpen = false
+    stopQr(true)
+    $('mask').classList.remove('show')
+  }
+  function renderDics() {
+    syncBotSelect()
+    const box = $('dicView')
+    if (dicLoadFailed) {
+      box.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>词库列表加载失败，请检查后端服务是否正常运行</span></div>'
+      return
+    }
+    if (!instances.length) {
+      box.innerHTML = emptyHtml('还没有机器人，请先在「机器人」标签添加')
+      return
+    }
+    if (!dicLoaded) {
+      box.innerHTML = emptyHtml('机器人库正在加载，请稍候…')
+      return
+    }
+    const g = dicGroups.find((x) => x.section === selectedSection)
+    if (!g) {
+      box.innerHTML = emptyHtml('该机器人未配置词库目录，请先在「机器人」标签编辑配置')
+      return
+    }
+    const files = g.files || []
+    const rows = files.length
+      ? files.map((f, fi) => {
+        const on = f.enabled === true || f.enabled === 'true'
+        const delay = Math.min(fi, 10) * 35 + 40
+        const fullPath = `${String(g.dic || '').replace(/[\\/]+$/, '')}/dic/${f.name}`
+        return `<div class="dic-item dic-file dic-row-menu ${on ? '' : 'off'}" data-section="${esc(g.section)}" data-file="${esc(f.name)}" data-path="${esc(fullPath)}" style="animation:rise .35s ${delay}ms cubic-bezier(.22,1,.36,1) both">
+          <span class="dic-name" title="右键编辑 / 删除（手机长按）">${esc(f.name)}</span>
+          <label class="nb-switch"><input type="checkbox" data-act="dic" data-section="${esc(g.section)}" data-file="${esc(f.name)}" ${on ? 'checked' : ''}><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label>
+        </div>`
+      }).join('')
+      : '<div class="dic-note">dic 目录下还没有 .n 词库文件</div>'
+    box.innerHTML = `<div class="dic-summary">
+      <span class="dic-path">${esc(g.dic || '')}</span>
+      <span class="dic-count">${files.length} 个词库</span>
+    </div>` + (files.length
+      ? `<div class="dic-file-list">${rows}</div>`
+      : '<div class="dic-note">dic 目录下还没有 .n 词库文件</div>')
+  }
+  async function loadDics() {
+    if (dicLoading) return
+    dicLoading = true
+    $('refresh').classList.add('loading')
+    try {
+      const data = await api({ type: 'wechat_dic_list' })
+      dicGroups = Array.isArray(data?.groups) ? data.groups : []
+      dicLoaded = true
+      dicLoadFailed = false
+      renderDics()
+    } catch (e) {
+      dicLoaded = true
+      dicLoadFailed = true
+      renderDics()
+      toast('获取词库列表失败：' + (e?.message || e), true)
+    } finally {
+      dicLoading = false
+      $('refresh').classList.remove('loading')
+    }
+  }
+  function renderContacts() {
+    syncBotSelect()
+    const box = $('contactView')
+    if (contactLoadFailed) {
+      box.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>联系人列表加载失败，请检查后端服务是否正常运行</span></div>'
+      return
+    }
+    if (!instances.length) {
+      box.innerHTML = emptyHtml('还没有机器人，请先在「机器人」标签添加')
+      return
+    }
+    if (!contactLoaded) {
+      box.innerHTML = emptyHtml('机器人库正在加载，请稍候…')
+      return
+    }
+    const g = contactSections.find((x) => x.section === selectedSection)
+    if (!g) {
+      box.innerHTML = emptyHtml('该机器人未配置词库目录，请先在「机器人」标签编辑配置')
+      return
+    }
+    const contacts = g.contacts || []
+    const defaultOn = g.default_enabled !== false && g.default_enabled !== 'false'
+    const rows = contacts.length
+      ? contacts.map((item, fi) => {
+        const on = item.enabled === true || item.enabled === 'true'
+        const delay = Math.min(fi, 10) * 35 + 40
+        const name = item.name || item.id
+        const avatar = item.avatar
+          ? `<img src="${esc(item.avatar)}" alt="">`
+          : esc((name || '?').slice(0, 1))
+        const sub = item.name ? `<div class="group-id" title="${esc(item.id)}">${esc(item.id)}</div>` : ''
+        return `<div class="dic-item dic-file ${on ? '' : 'off'}" style="animation:rise .35s ${delay}ms cubic-bezier(.22,1,.36,1) both">
+          <div class="group-avatar">${avatar}</div>
+          <div class="group-main">
+            <div class="group-name" title="${esc(name)}">${esc(name)}</div>
+            ${sub}
+          </div>
+          <button class="nb-btn nb-btn-small nb-btn-danger" type="button" data-act="contact-del" data-section="${esc(g.section)}" data-contact="${esc(item.id)}">删除</button>
+          <label class="nb-switch"><input type="checkbox" data-act="contact" data-section="${esc(g.section)}" data-contact="${esc(item.id)}" ${on ? 'checked' : ''}><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label>
+        </div>`
+      }).join('')
+      : '<div class="dic-note">还没有记录到联系人，用户给机器人发消息后会自动出现在这里，也可以在上方手动添加</div>'
+    box.innerHTML = `<div class="dic-summary">
+      <span class="dic-count">${contacts.length} 个联系人</span>
+      <span class="dic-actions">
+        <button class="nb-btn nb-btn-small${defaultOn ? ' on' : ''}" type="button" data-act="contact-default" data-section="${esc(g.section)}" data-enabled="true">新联系人默认启用</button>
+        <button class="nb-btn nb-btn-small${defaultOn ? '' : ' on'}" type="button" data-act="contact-default" data-section="${esc(g.section)}" data-enabled="false">新联系人默认关闭</button>
+        <button class="nb-btn nb-btn-small" type="button" data-act="contact-all" data-section="${esc(g.section)}" data-enabled="true" ${contacts.length ? '' : 'disabled'}>一键启用</button>
+        <button class="nb-btn nb-btn-small" type="button" data-act="contact-all" data-section="${esc(g.section)}" data-enabled="false" ${contacts.length ? '' : 'disabled'}>一键关闭</button>
+      </span>
+    </div>
+    <div class="group-add">
+      <input type="text" class="nb-input contact-input" placeholder="输入用户 ID（wxid 或 xxx@im.wechat），手动添加到联系人列表">
+      <button class="nb-btn nb-btn-small nb-btn-primary" type="button" data-act="contact-add" data-section="${esc(g.section)}">添加联系人</button>
+    </div>` + (contacts.length
+      ? `<div class="dic-file-list">${rows}</div>`
+      : rows)
+  }
+  async function loadContacts() {
+    if (contactLoading) return
+    contactLoading = true
+    $('refresh').classList.add('loading')
+    try {
+      const data = await api({ type: 'wechat_contact_list' })
+      contactSections = Array.isArray(data?.sections) ? data.sections : []
+      contactLoaded = true
+      contactLoadFailed = false
+      renderContacts()
+    } catch (e) {
+      contactLoaded = true
+      contactLoadFailed = true
+      renderContacts()
+      toast('获取联系人列表失败：' + (e?.message || e), true)
+    } finally {
+      contactLoading = false
+      $('refresh').classList.remove('loading')
+    }
+  }
+  function switchTab(tab) {
+    activeTab = tab
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab))
+    $('list').style.display = tab === 'bots' ? '' : 'none'
+    $('dicView').style.display = tab === 'dics' ? '' : 'none'
+    $('contactView').style.display = tab === 'contacts' ? '' : 'none'
+    $('add').style.display = tab === 'bots' ? '' : 'none'
+    syncBotSelect()
+    if (tab === 'dics') loadDics()
+    else if (tab === 'contacts') loadContacts()
+    else if (loadFailed) loadConfig()
+    else render()
+  }
+  $('list').onclick = async (ev) => {
+    const card = ev.target.closest('.inst')
+    if (!card) return
+    const idx = Number(card.dataset.idx)
+    const inst = instances[idx]
+    const act = ev.target.dataset.act
+    if (act === 'edit') openDialog('edit', inst)
+    else if (act === 'sandbox') {
+      const dic = (inst.dic || '').trim()
+      if (!dic) return toast('请先填写词库路径', true)
+      if (nebula.openSandbox) nebula.openSandbox({ section: inst.section, dic, bot_name: inst.nickname || inst.remark || '', bot_avatar: inst.avatar || '', remark: inst.remark || '', appid: inst.bot_id || '' }, 'wechat')
+      else toast('当前面板不支持机器人测试页', true)
+    } else if (act === 'del') {
+      if (!confirm(`确定删除「${titleOf(inst)}」？`)) return
+      try {
+        await api({ type: 'wechat_delete', data: { section: inst.section } })
+        instances.splice(idx, 1)
+        render()
+        toast('已删除')
+        if (!instances.length) loadConfig()
+      } catch (e) {
+        toast('删除失败：' + (e?.message || e), true)
+      }
+    }
+  }
+  $('list').onchange = (ev) => {
+    if (ev.target.dataset.act !== 'open') return
+    const card = ev.target.closest('.inst')
+    if (!card) return
+    const inst = instances[Number(card.dataset.idx)]
+    onOpenChange(inst, ev.target.checked)
+  }
+  $('add').onclick = () => {
+    let max = 0
+    instances.forEach((inst) => {
+      const m = /^微信(\d*)$/.exec(inst.section || '')
+      if (!m) return
+      const n = m[1] ? Number(m[1]) : 1
+      if (n > max) max = n
+    })
+    const suffix = max + 1 === 1 ? '' : String(max + 1)
+    openDialog('add', { dic: `private/bot/wechat${suffix}`, base_url: 'https://ilinkai.weixin.qq.com', token: '', bot_id: '', user_id: '', remark: '', debug: false })
+  }
+  let dicMenuTarget = null
+  let pressTimer = null
+  let pressStart = null
+  let pressOpenedAt = 0
+  function closeDicMenu() {
+    $('dicMenu').style.display = 'none'
+    dicMenuTarget = null
+  }
+  function openDicMenu(x, y, section, file, path) {
+    dicMenuTarget = { section, file, path }
+    const menu = $('dicMenu')
+    menu.style.display = 'block'
+    const w = menu.offsetWidth
+    const h = menu.offsetHeight
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + 'px'
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 4)) + 'px'
+  }
+  function clearDicPress() {
+    if (pressTimer) clearTimeout(pressTimer)
+    pressTimer = null
+    pressStart = null
+  }
+  function dicTargetOf(el) {
+    const item = el && el.closest ? el.closest('.dic-row-menu') : null
+    if (!item) return null
+    return { section: item.dataset.section, file: item.dataset.file, path: item.dataset.path }
+  }
+  async function deleteDic(t) {
+    if (!confirm(`确定删除词库「${t.file}」？此操作不可恢复。`)) return
+    try {
+      await api({ type: 'wechat_dic_delete', data: { section: t.section, file: t.file } })
+      const group = dicGroups.find((g) => g.section === t.section)
+      if (group) {
+        group.files = (group.files || []).filter((f) => f.name !== t.file)
+        renderDics()
+      }
+      toast(`词库 ${t.file} 已删除`)
+    } catch (e) {
+      toast('删除失败：' + (e?.message || e), true)
+    }
+  }
+  $('dicView').oncontextmenu = (ev) => {
+    const t = dicTargetOf(ev.target)
+    if (!t || ev.target.closest('.sw')) return
+    ev.preventDefault()
+    clearDicPress()
+    pressOpenedAt = Date.now()
+    openDicMenu(ev.clientX, ev.clientY, t.section, t.file, t.path)
+  }
+  $('dicView').addEventListener('touchstart', (ev) => {
+    const t = dicTargetOf(ev.target)
+    clearDicPress()
+    if (!t || ev.target.closest('.sw') || ev.touches.length !== 1) return
+    const touch = ev.touches[0]
+    pressStart = { x: touch.clientX, y: touch.clientY, target: t }
+    pressTimer = setTimeout(() => {
+      pressTimer = null
+      const p = pressStart
+      pressStart = null
+      if (!p) return
+      pressOpenedAt = Date.now()
+      openDicMenu(p.x, p.y, p.target.section, p.target.file, p.target.path)
+    }, 500)
+  }, { passive: true })
+  $('dicView').addEventListener('touchmove', (ev) => {
+    if (!pressTimer || !pressStart) return
+    const touch = ev.touches[0]
+    if (!touch || Math.abs(touch.clientX - pressStart.x) > 10 || Math.abs(touch.clientY - pressStart.y) > 10) clearDicPress()
+  }, { passive: true })
+  $('dicView').addEventListener('touchend', clearDicPress, { passive: true })
+  $('dicView').addEventListener('touchcancel', clearDicPress, { passive: true })
+  $('dicMenu').onclick = async (ev) => {
+    const btn = ev.target.closest('button[data-act]')
+    if (!btn) return
+    ev.stopPropagation()
+    const t = dicMenuTarget
+    closeDicMenu()
+    if (!t) return
+    if (btn.dataset.act === 'dic-edit') {
+      if (typeof nebula.openFile !== 'function') return toast('当前面板不支持打开词库标签', true)
+      if (nebula.openFile(t.path) === false) toast('打开词库失败：' + t.path, true)
+    } else if (btn.dataset.act === 'dic-del') {
+      await deleteDic(t)
+    }
+  }
+  $('dicView').onchange = async (ev) => {
+    const inp = ev.target
+    if (!inp || inp.dataset.act !== 'dic') return
+    const section = inp.dataset.section
+    const file = inp.dataset.file
+    const enabled = inp.checked
+    const prev = !enabled
+    inp.disabled = true
+    try {
+      await api({ type: 'wechat_dic_toggle', data: { section, file, enabled } })
+      const group = dicGroups.find((g) => g.section === section)
+      const item = group && (group.files || []).find((f) => f.name === file)
+      if (item) item.enabled = enabled
+      renderDics()
+      toast(`${file} 已${enabled ? '启用' : '关闭'}`)
+    } catch (e) {
+      inp.checked = prev
+      toast('切换失败：' + (e?.message || e), true)
+    } finally {
+      inp.disabled = false
+    }
+  }
+  $('contactView').onchange = async (ev) => {
+    const inp = ev.target
+    if (!inp || inp.dataset.act !== 'contact') return
+    const section = inp.dataset.section
+    const contact = inp.dataset.contact
+    const enabled = inp.checked
+    const prev = !enabled
+    inp.disabled = true
+    try {
+      await api({ type: 'wechat_contact_toggle', data: { section, friend: contact, enabled } })
+      const sec = contactSections.find((g) => g.section === section)
+      const item = sec && (sec.contacts || []).find((x) => x.id === contact)
+      if (item) item.enabled = enabled
+      renderContacts()
+      toast(`${contact} 已${enabled ? '启用' : '关闭'}`)
+    } catch (e) {
+      inp.checked = prev
+      toast('切换失败：' + (e?.message || e), true)
+    } finally {
+      inp.disabled = false
+    }
+  }
+  async function addContact(btn) {
+    const section = btn.dataset.section || selectedSection
+    const row = btn.closest('.group-add')
+    const input = row && row.querySelector('input')
+    const contact = (input?.value || '').trim()
+    if (!contact) return toast('请输入用户 ID', true)
+    btn.disabled = true
+    try {
+      await api({ type: 'wechat_contact_add', data: { section, friend: contact } })
+      const sec = contactSections.find((g) => g.section === section)
+      if (sec) {
+        if (!Array.isArray(sec.contacts)) sec.contacts = []
+        if (!sec.contacts.some((x) => x.id === contact)) sec.contacts.push({ id: contact, enabled: true, name: contact })
+      }
+      renderContacts()
+      loadContacts()
+      toast(`已添加联系人 ${contact}`)
+    } catch (e) {
+      btn.disabled = false
+      toast('添加联系人失败：' + (e?.message || e), true)
+    }
+  }
+  async function delContact(btn) {
+    const section = btn.dataset.section || selectedSection
+    const contact = btn.dataset.contact
+    if (!contact) return
+    if (!confirm(`确定从联系人列表移除「${contact}」？`)) return
+    btn.disabled = true
+    try {
+      await api({ type: 'wechat_contact_del', data: { section, friend: contact } })
+      const sec = contactSections.find((g) => g.section === section)
+      if (sec && Array.isArray(sec.contacts)) sec.contacts = sec.contacts.filter((x) => x.id !== contact)
+      renderContacts()
+      toast(`已移除联系人 ${contact}`)
+    } catch (e) {
+      btn.disabled = false
+      toast('删除联系人失败：' + (e?.message || e), true)
+    }
+  }
+  async function setContactDefault(btn) {
+    const section = btn.dataset.section || selectedSection
+    const enabled = btn.dataset.enabled === 'true'
+    btn.disabled = true
+    try {
+      await api({ type: 'wechat_contact_default_set', data: { section, enabled } })
+      const sec = contactSections.find((g) => g.section === section)
+      if (sec) sec.default_enabled = enabled
+      renderContacts()
+      toast(`新联系人默认${enabled ? '启用' : '关闭'}已设置`)
+    } catch (e) {
+      btn.disabled = false
+      toast('设置默认联系人开关失败：' + (e?.message || e), true)
+    }
+  }
+  $('contactView').onclick = async (ev) => {
+    const btn = ev.target.closest('button[data-act]')
+    if (!btn || btn.disabled) return
+    if (btn.dataset.act === 'contact-add') return addContact(btn)
+    if (btn.dataset.act === 'contact-del') return delContact(btn)
+    if (btn.dataset.act === 'contact-default') return setContactDefault(btn)
+    if (btn.dataset.act !== 'contact-all') return
+    const section = btn.dataset.section
+    const enabled = btn.dataset.enabled === 'true'
+    const sec = contactSections.find((g) => g.section === section)
+    if (!sec || !(sec.contacts || []).length) return
+    btn.disabled = true
+    try {
+      await api({ type: 'wechat_contact_toggle_all', data: { section, enabled } })
+      sec.contacts.forEach((x) => { x.enabled = enabled })
+      renderContacts()
+      toast(`已一键${enabled ? '启用' : '关闭'}全部联系人`)
+    } catch (e) {
+      btn.disabled = false
+      toast('批量切换失败：' + (e?.message || e), true)
+    }
+  }
+  $('contactView').onkeydown = (ev) => {
+    if (ev.key !== 'Enter' || !ev.target.matches('.contact-input')) return
+    ev.preventDefault()
+    const btn = ev.target.closest('.group-add')?.querySelector('button[data-act="contact-add"]')
+    if (btn) btn.click()
+  }
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.onclick = () => switchTab(tab.dataset.tab)
+  })
+  $('botSelectBtn').onclick = (ev) => {
+    ev.stopPropagation()
+    $('botSelect').classList.toggle('open')
+  }
+  $('botSelectMenu').onclick = (ev) => {
+    const opt = ev.target.closest('.bot-option')
+    if (!opt) return
+    selectedSection = opt.dataset.section
+    $('botSelect').classList.remove('open')
+    if (activeTab === 'dics') renderDics()
+    else if (activeTab === 'contacts') renderContacts()
+  }
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('#botSelect')) $('botSelect').classList.remove('open')
+    if (Date.now() - pressOpenedAt > 400 && !ev.target.closest('#dicMenu')) closeDicMenu()
+  })
+  document.addEventListener('touchstart', (ev) => {
+    if (!ev.target.closest('#dicMenu')) closeDicMenu()
+  }, { passive: true })
+  document.querySelectorAll('.dtab').forEach((tab) => {
+    tab.onclick = () => setDialogPane(tab.dataset.mode)
+  })
+  $('qrVerify').onclick = () => {
+    const code = $('qrVerifyCode').value.trim()
+    if (!code) return toast('请输入验证码', true)
+    qrVerifyCode = code
+    $('qrVerifyRow').style.display = 'none'
+    $('qrStatus').textContent = '正在提交验证码…'
+    $('qrStatus').className = 'qr-status'
+    clearTimeout(qrTimer)
+    const seq = qrSeq
+    try {
+      api({ type: 'wechat_qr_poll', data: { qrcode: qrToken, verify_code: qrVerifyCode } }, { noRetry: true, timeout: 30000 }).then((data) => {
+        if (seq !== qrSeq || !dialogOpen) return
+        if (data?.state === 'need_verifycode') {
+          $('qrStatus').textContent = '验证码不正确，请重新输入'
+          $('qrStatus').className = 'qr-status err'
+          $('qrVerifyRow').style.display = 'flex'
+          qrVerifyCode = ''
+          $('qrVerifyCode').value = ''
+          $('qrVerifyCode').focus()
+        } else {
+          scheduleQrPoll(seq, 1000)
+        }
+      }).catch((e) => {
+        if (seq !== qrSeq || !dialogOpen) return
+        qrFailed('查询扫码结果失败：' + (e?.message || e))
+      })
+    } catch (e) {
+      qrFailed('查询扫码结果失败：' + (e?.message || e))
+    }
+  }
+  $('qrVerifyCode').onkeydown = (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); $('qrVerify').click() }
+  }
+  $('refresh').onclick = () => {
+    if (activeTab === 'dics') loadDics()
+    else if (activeTab === 'contacts') loadContacts()
+    else loadConfig()
+  }
+  $('qrRefresh').onclick = () => startQr()
+  $('cancel').onclick = closeDialog
+  $('confirm').onclick = confirmDialog
+  $('mask').onclick = (ev) => { if (ev.target === $('mask')) closeDialog() }
+  await loadConfig()
+  setInterval(refreshStatus, 5000)
+})()
+</script>

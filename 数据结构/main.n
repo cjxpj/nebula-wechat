@@ -1,0 +1,187 @@
+
+// 基础信息：iLink 接口公共元数据。
+[JSON]微信基础信息
+channel_version=文本:2.4.10
+
+// 拉取消息请求：游标首次为空串。
+[JSON]微信拉取请求
+get_updates_buf=文本:
+base_info=?
+
+// 发送消息请求：包一层 msg。
+[JSON]微信发送请求
+msg=?
+base_info=?
+
+// 统一消息体：收发共用。
+[JSON]微信消息
+from_user_id=文本:
+to_user_id=文本:
+client_id=?
+message_type:2
+message_state:2
+context_token=?
+item_list=?
+
+// 消息内容项：按 type 取具体子项。
+[JSON]微信消息项
+type=?
+text_item=?
+image_item=?
+voice_item=?
+file_item=?
+video_item=?
+
+// 文本内容项。
+[JSON]微信文本内容
+text=?
+
+// CDN 媒体引用。
+[JSON]微信CDN媒体
+encrypt_query_param=?
+aes_key=?
+encrypt_type:1
+full_url=?
+
+// 获取 CDN 上传地址请求。
+[JSON]微信上传请求
+filekey=?
+media_type=?
+to_user_id=?
+rawsize=?
+rawfilemd5=?
+filesize=?
+no_need_thumb:true
+aeskey=?
+base_info=?
+
+// 上传结果：内部传递的 CDN 信息。
+[JSON]微信上传结果
+filekey=?
+encrypt_query_param=?
+aes_key=?
+rawsize=?
+filesize=?
+md5=?
+
+// 输入状态请求。
+[JSON]微信输入状态请求
+ilink_user_id=?
+typing_ticket=?
+status:1
+base_info=?
+
+// 面板状态项：微信实例状态行。
+[JSON]微信面板状态项
+section=?
+open=?
+dic=?
+remark=?
+token=?
+bot_id=?
+user_id=?
+base_url=?
+debug=?
+running=?
+connected=?
+online=?
+nickname=?
+avatar=?
+last_event_ms=?
+events=?
+last_error=?
+last_error_ms=?
+
+// 面板响应：统一回执，按需带实例 / 列表 / 错误。
+[JSON]微信面板响应
+status=文本:ok
+error=?
+msg_id=?
+messages=?
+instances=?
+section=?
+
+// 面板错误：业务校验失败时的统一回执。
+[JSON]微信面板错误
+status=文本:error
+error=?
+
+// 词库项：账号词库 dic 下的一个词库文件及启用状态。
+[JSON]微信词库项
+name=?
+enabled=?
+
+// 词库分组：账号节对应的词库目录与其中的词库文件列表。
+[JSON]微信词库分组
+section=?
+dic=?
+files=?
+
+// 词库列表：面板词库标签页的账号词库清单。
+[JSON]微信词库列表
+groups=?
+
+// 联系人项：机器人记录到的一个私聊用户及启用状态。
+[JSON]微信联系人项
+id=?
+enabled=?
+name=?
+avatar=?
+
+// 联系人分组：账号节与已记录的联系人清单。
+[JSON]微信联系人分组
+section=?
+dic=?
+contacts=?
+default_enabled=?
+
+// 联系人列表：面板联系人标签页的账号联系人清单。
+[JSON]微信联系人列表
+sections=?
+
+// 扫码任务响应：面板「扫码一键添加」返回的二维码与轮询间隔（毫秒）。
+[JSON]微信扫码任务
+status=文本:ok
+qrcode=?
+url=?
+matrix=?
+interval=?
+
+// 扫码轮询响应：pending / scaned / confirmed / expired 等。
+[JSON]微信扫码结果
+status=文本:ok
+state=?
+qrcode=?
+url=?
+interval=?
+message=?
+redirect_host=?
+token=?
+bot_id=?
+user_id=?
+base_url=?
+
+// 沙箱记录项：面板 / 协议沙箱捕获的一条消息。
+[JSON]微信沙箱记录项
+type=?
+content=?
+msg_id=?
+
+// 面板沙箱响应：返回合成消息 ID 与捕获到的回复。
+[JSON]微信沙箱响应
+status=文本:ok
+msg_id=?
+messages=?
+
+// 回调上下文：延迟回调等内部传递用。
+[JSON]微信回调设置
+回调毫秒=?
+回调触发词=?
+回调词库=?
+回调节=?
+回调用户=?
+回调令牌=?
+
+// 动态表：状态 / 临时映射，键在运行期任意扩展。
+[JSON]微信动态表
+占位=?
