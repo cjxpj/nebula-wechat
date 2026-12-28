@@ -324,8 +324,7 @@ i:0
             文:[视频]
         如果尾
     结束
-    有引:$JSON存在 %项% ref_msg$
-    如果:%有引%==true
+    如果:ref_msg in %项%
         如果:%引用ID%==
             引用ID:%项.ref_msg.svr_id%
             如果:%引用ID%==
@@ -570,7 +569,7 @@ a:$创建访问 %址%$
 }
 
 // 扫码状态请求：<网关基址> <qrcode> [verify_code] → 响应文本（超时返回空串）
-[函数]扫码状态文本 基 qrcode 验证码=
+[函数]扫码状态文本 基 qrcode 验证码:
 参:$URL编码 %qrcode%$
 址:%基%/ilink/bot/get_qrcode_status?qrcode=%参%
 如果:%验证码%!=
@@ -586,7 +585,7 @@ a:$创建访问 %址%$
 %a.内容%
 
 // 扫码轮询：<qrcode> [verify_code] → 扫码结果对象（pending / scaned / need_verifycode / expired / confirmed 等）
-[函数]扫码轮询任务 qrcode 验证码=
+[函数]扫码轮询任务 qrcode 验证码:
 键:扫码基址::%qrcode%
 基:$临时读 %键% https://ilinkai.weixin.qq.com$
 文:$!扫码状态文本 %基% %qrcode% %验证码%$
