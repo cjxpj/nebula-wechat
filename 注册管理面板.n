@@ -221,8 +221,7 @@ $下线 %节%$
 机:new $机器人$
 忽:$机.移除 wechat %节%$
 $删配置节 %配置文件% %节%$
-键:微信指纹::%节%
-$临时写 %键% 0 0$
+$态_指纹.删 %节%$
 @微信面板响应{
     status::ok
 }
@@ -534,11 +533,12 @@ hft有:$JSON存在 %hft表% %hft友%$
         error::联系人已存在：%hft友%
     }
 如果尾
+现在:$当前时间戳$
 hft项:@{
     id:%hft友%
     name:%hft友%
     count:0
-    last_seen:%当前时间戳%
+    last_seen:%现在%
 }
 hft表:$JSON设置 %hft表% %hft友% %hft项%$
 $写文件 %hft路% %hft表%$
